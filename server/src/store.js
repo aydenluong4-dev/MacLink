@@ -43,6 +43,18 @@ class Store {
     this.code = { hash: sha(raw), exp: Date.now() + ttlMs };
     return { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, expiresAt: this.code.exp };
   }
+  // Permanent pairing code: never expires, works any number of times, and survives restarts because it is
+  // worked out from SESSION_SECRET (changing SESSION_SECRET gives a new code and unpairs every computer).
+  foreverCode() {
+    const h = crypto.createHmac('sha256', this.secret).update('maclink-forever-pairing-code').digest();
+    let raw = '';
+    for (let i = 0; i < 8; i++) raw += ALPHABET[h[i] % ALPHABET.length];
+    return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+  }
+  isForeverCode(input) {
+    const a = Buffer.from(sha(normCode(input))), b = Buffer.from(sha(normCode(this.foreverCode())));
+    return normCode(input).length === 8 && crypto.timingSafeEqual(a, b);
+  }
   // One-time: a correct code is consumed immediately.
   consumeCode(input) {
     const c = this.code;
