@@ -69,7 +69,8 @@
     }
   }
 
-  $('#btn-pair').addEventListener('click', async () => {
+  $('#pair-addr').textContent = window.MACLINK_ADDRESS || location.origin;
+  if ($('#btn-pair')) $('#btn-pair').addEventListener('click', async () => {
     try {
       const { code, expiresAt } = await api('POST', '/api/pairing-code');
       $('#pair-code').textContent = code; $('#pair-box').classList.remove('hidden');

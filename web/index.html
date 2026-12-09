@@ -28,17 +28,13 @@
       <section class="card">
         <h2>Your computers</h2>
         <ul id="device-list" class="devices"></ul>
-        <p id="no-devices" class="muted hidden">Nothing paired yet. Generate a pairing code and enter it in the MacLink app on your Mac or Windows PC.</p>
+        <p id="no-devices" class="muted hidden">Nothing paired yet. Pair your PC from the MacLink app (see the right).</p>
         <p id="dash-error" class="error" role="alert"></p>
       </section>
       <section class="card">
         <h2>Pair a new computer</h2>
-        <p class="muted">Codes work once and expire after 10 minutes.</p>
-        <button id="btn-pair" class="btn primary">Generate pairing code</button>
-        <div id="pair-box" class="pair-box hidden">
-          <div id="pair-code" class="pair-code"></div>
-          <div id="pair-timer" class="muted"></div>
-        </div>
+        <p class="muted">No code needed. On the computer, open the MacLink app: tray icon → <b>Pair with website…</b>, then enter:</p>
+        <p class="muted">Address: <b id="pair-addr"></b><br>Password: your MacLink password<br>Name: anything, like “Ayden PC”</p>
       </section>
     </main>
   </section>

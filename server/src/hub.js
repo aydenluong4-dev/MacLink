@@ -10,8 +10,9 @@ const isStr = (v, max = 200) => typeof v === 'string' && v.length > 0 && v.lengt
  * over WebRTC (DTLS-encrypted). The hub only relays SDP/ICE and enforces who may connect to what.
  */
 class Hub {
-  constructor({ store, iceFor, log = () => {}, pendingMs = 60000 }) {
+  constructor({ store, iceFor, log = () => {}, pendingMs = 60000, checkPassword = () => false }) {
     this.store = store;
+    this.checkPassword = checkPassword; // pairing with the MacLink password (no code needed)
     this.iceFor = iceFor;
     this.log = log;
     this.pendingMs = pendingMs;
@@ -46,7 +47,8 @@ class Hub {
     if (!state.deviceId) {
       if (msg.type === 'pair') {
         if (!this.failedPair.allowed(conn.ip)) { conn.send({ type: 'error', code: 'rate-limited' }); return conn.close(); }
-        if (!this.store.consumeCode(msg.code)) {
+        const secret = typeof msg.code === 'string' ? msg.code.slice(0, 200) : '';
+        if (!this.store.consumeCode(secret) && !this.checkPassword(secret)) {
           this.failedPair.record(conn.ip);
           conn.send({ type: 'error', code: 'bad-code' });
           return conn.close();

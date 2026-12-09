@@ -143,7 +143,7 @@ ipcMain.handle('pair:submit', (e, { serverUrl, code, name }) => {
         try { config.setPairing({ wsUrl: urls.wsUrl, deviceId: m.deviceId, token: m.token, name }); } catch (err) { return finish({ ok: false, error: err.message }); }
         finish({ ok: true }); stopReconnect = false; connect();
       } else if (m.type === 'error') {
-        finish({ ok: false, error: m.code === 'rate-limited' ? 'Too many wrong codes. Try again later.' : 'Wrong or expired pairing code' });
+        finish({ ok: false, error: m.code === 'rate-limited' ? 'Too many wrong tries. Try again in 15 minutes.' : 'Wrong password' });
       }
     });
   });

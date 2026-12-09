@@ -9,7 +9,13 @@ const { createApp } = require('./app');
 
 const config = load();
 const store = new Store(config.dataDir, config.secret);
-const hub = new Hub({ store, iceFor: (user) => iceServersFor(config, user), log: (...a) => console.log('[hub]', ...a) });
+// A computer can pair with your MacLink password (the same one you sign in with), so no pairing code is needed.
+const { verifyPassword, safeEqual } = require('./auth');
+const sha256hex = (s) => require('crypto').createHash('sha256').update(String(s)).digest('hex');
+const checkPassword = (p) => typeof p === 'string' && p.length > 0 && (
+  (!!config.adminHash && verifyPassword(p, config.adminHash)) ||
+  (!!config.oldPasswordSha256 && safeEqual(sha256hex(p), config.oldPasswordSha256)));
+const hub = new Hub({ store, iceFor: (user) => iceServersFor(config, user), log: (...a) => console.log('[hub]', ...a), checkPassword });
 const app = createApp({ config, store, hub });
 const server = http.createServer(app.handler);
 
