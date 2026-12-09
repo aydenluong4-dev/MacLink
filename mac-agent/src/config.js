@@ -11,7 +11,7 @@ function normalizeServerUrl(input) {
   return { httpUrl: u.origin, wsUrl: `${u.protocol === 'https:' ? 'wss:' : 'ws:'}//${u.host}/agent` };
 }
 
-// Device token is encrypted with the macOS Keychain via Electron safeStorage.
+// Device token is encrypted via Electron safeStorage (macOS Keychain / Windows DPAPI, tied to your user account).
 class Config {
   constructor(dir, safeStorage) {
     this.file = path.join(dir, 'config.json');
@@ -29,7 +29,7 @@ class Config {
     try { return this.safe.decryptString(Buffer.from(this.data.tokenEnc, 'base64')); } catch { return null; }
   }
   setPairing({ wsUrl, deviceId, token, name }) {
-    if (!this.safe.isEncryptionAvailable()) throw new Error('Keychain encryption is unavailable; refusing to store the device token in plain text');
+    if (!this.safe.isEncryptionAvailable()) throw new Error('Secure storage (macOS Keychain / Windows DPAPI) is unavailable; refusing to store the device token in plain text');
     this.data = { wsUrl, deviceId, name, tokenEnc: this.safe.encryptString(token).toString('base64') };
     this._save();
   }

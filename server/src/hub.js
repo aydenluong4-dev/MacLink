@@ -15,7 +15,7 @@ class Hub {
     this.iceFor = iceFor;
     this.log = log;
     this.pendingMs = pendingMs;
-    this.agents = new Map();   // deviceId -> { conn, permissions, sessionId }
+    this.agents = new Map();   // deviceId -> { conn, permissions, platform, sessionId }
     this.sessions = new Map(); // sid -> { id, deviceId, viewer, user, state, timer }
     this.viewers = new Set();
     this.failedPair = new RateLimiter(8, 10 * 60 * 1000);
@@ -25,7 +25,7 @@ class Hub {
   devicesView() {
     return this.store.list().map((d) => {
       const a = this.agents.get(d.id);
-      return { id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, online: !!a, busy: !!(a && a.sessionId), permissions: a ? a.permissions : null };
+      return { id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, online: !!a, busy: !!(a && a.sessionId), permissions: a ? a.permissions : null, platform: a ? a.platform : null };
     });
   }
   broadcastDevices() {
@@ -73,12 +73,16 @@ class Hub {
     if (!agent || agent.conn !== conn) return;
     const s = this.sessions.get(msg.sid);
     switch (msg.type) {
-      case 'status':
+      case 'status': {
+        let changed = false;
         if (msg.permissions && typeof msg.permissions === 'object') {
           agent.permissions = { screen: !!msg.permissions.screen, accessibility: !!msg.permissions.accessibility };
-          this.broadcastDevices();
+          changed = true;
         }
+        if (msg.platform === 'darwin' || msg.platform === 'win32') { agent.platform = msg.platform; changed = true; }
+        if (changed) this.broadcastDevices();
         break;
+      }
       case 'session-accept':
         if (s && s.deviceId === id && s.state === 'pending') {
           s.state = 'active';
@@ -111,7 +115,7 @@ class Hub {
       old.conn.close();
     }
     state.deviceId = deviceId;
-    this.agents.set(deviceId, { conn, permissions: null, sessionId: null });
+    this.agents.set(deviceId, { conn, permissions: null, platform: null, sessionId: null });
     this.store.touch(deviceId);
     this.log('agent online', deviceId);
     this.broadcastDevices();

@@ -55,3 +55,30 @@ test('token is stored encrypted, never in plain text', () => {
   assert.equal(new Config(dir, safe).token, 'SECRET-TOKEN');
   assert.throws(() => new Config(dir, { ...safe, isEncryptionAvailable: () => false }).setPairing({ token: 't' }), /Keychain/);
 });
+test('Windows: keys map to virtual-key codes, extended keys are flagged, coordinates use the given bounds', () => {
+  const W = { x: 0, y: 0, width: 2880, height: 1800 }; // physical pixels at 200% scaling
+  assert.deepEqual(toHelperCommand({ t: 'kd', c: 'KeyC', f: 2 }, W, 'win32'), { k: 'kd', c: 0x43, f: 2 });
+  assert.equal(toHelperCommand({ t: 'kd', c: 'Digit0' }, W, 'win32').c, 0x30);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'F12' }, W, 'win32').c, 0x7B);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'ArrowLeft' }, W, 'win32').c, 0x125);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'Enter' }, W, 'win32').c, 0x0D);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'NumpadEnter' }, W, 'win32').c, 0x10D);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'MetaLeft' }, W, 'win32').c, 0x15B);
+  assert.equal(toHelperCommand({ t: 'kd', c: '__proto__' }, W, 'win32'), null);
+  assert.equal(toHelperCommand({ t: 'kd', c: 'NumpadEqual' }, W, 'win32'), null);
+  assert.deepEqual(toHelperCommand({ t: 'mm', x: 1, y: 1 }, W, 'win32'), { k: 'mm', x: 2879, y: 1799 });
+  // the macOS map is unchanged
+  assert.equal(toHelperCommand({ t: 'kd', c: 'KeyC' }, W, 'darwin').c, 8);
+});
+test('every key the Mac agent accepts is also accepted on Windows (except Mac-only NumpadEqual)', () => {
+  const { KEYCODES_MAC, KEYCODES_WIN } = require('../src/keymap');
+  const missing = Object.keys(KEYCODES_MAC).filter((k) => !(k in KEYCODES_WIN));
+  assert.deepEqual(missing, ['NumpadEqual']);
+  for (const v of Object.values(KEYCODES_WIN)) assert.ok(Number.isInteger(v) && v > 0 && v <= 0x1FF);
+});
+test('helper binary name depends on the platform', () => {
+  const { helperPath } = require('../src/input');
+  const path = require('path');
+  assert.equal(helperPath('/a', 'darwin'), path.join('/a', 'bin', 'input-helper'));
+  assert.equal(helperPath('/a', 'win32'), path.join('/a', 'bin', 'input-helper.exe'));
+});

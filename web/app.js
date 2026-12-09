@@ -39,6 +39,10 @@
     connectWs();
   }
 
+  // Devices report their OS once online ('darwin' or 'win32'); offline devices have platform null.
+  const kindOf = (d) => (d.platform === 'win32' ? 'PC' : d.platform === 'darwin' ? 'Mac' : 'computer');
+  const kind = () => (S && S.kind) || 'computer';
+
   function setChip(el, text, cls) { el.textContent = text; el.className = 'chip' + (cls ? ' ' + cls : ''); }
 
   function renderDevices() {
@@ -50,11 +54,11 @@
       const info = document.createElement('div'); info.className = 'info';
       const name = document.createElement('div'); name.className = 'name'; name.textContent = d.name;
       const sub = document.createElement('div'); sub.className = 'sub';
-      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the MacLink app on your Mac';
-      if (d.online && d.permissions && !(d.permissions.screen && d.permissions.accessibility)) status += ' · needs macOS permissions (Screen Recording / Accessibility)';
+      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the MacLink app on that computer';
+      if (d.online && d.platform !== 'win32' && d.permissions && !(d.permissions.screen && d.permissions.accessibility)) status += ' · needs macOS permissions (Screen Recording / Accessibility)';
       sub.textContent = status;
       info.append(name, sub);
-      const connect = document.createElement('button'); connect.className = 'btn primary'; connect.textContent = 'Connect to Mac';
+      const connect = document.createElement('button'); connect.className = 'btn primary'; connect.textContent = d.online ? 'Connect to ' + kindOf(d) : 'Connect';
       connect.disabled = !d.online || d.busy; connect.addEventListener('click', () => startSession(d));
       const remove = document.createElement('button'); remove.className = 'btn ghost'; remove.textContent = 'Remove';
       remove.addEventListener('click', async () => {
@@ -99,14 +103,14 @@
       case 'devices':
         devices = m.devices; renderDevices(); break;
       case 'session-pending':
-        if (S) { S.sid = m.sid; clearTimeout(S.retryTimer); overlay('Waiting for you to approve on your Mac…'); } break;
+        if (S) { S.sid = m.sid; clearTimeout(S.retryTimer); overlay(`Waiting for you to approve on your ${kind()}…`); } break;
       case 'session-accepted':
         if (S && S.sid === m.sid) { clearTimeout(S.retryTimer); startPeer(m.iceServers); } break;
       case 'session-denied':
-        if (S) endSessionUi(({ denied: 'The request was denied on the Mac.', timeout: 'Nobody approved the request on the Mac in time.', permissions: 'The Mac app is missing macOS permissions (Screen Recording / Accessibility).', busy: 'The Mac is already in a session.' })[m.reason] || 'Connection was refused.'); break;
+        if (S) endSessionUi(({ denied: `The request was denied on the ${kind()}.`, timeout: `Nobody approved the request on the ${kind()} in time.`, permissions: 'The Mac app is missing macOS permissions (Screen Recording / Accessibility).', busy: `The ${kind()} is already in a session.` })[m.reason] || 'Connection was refused.'); break;
       case 'session-error':
         if (!S) break;
-        if (S.wantReconnect) retryLater(); else endSessionUi(m.code === 'offline' ? 'That Mac is offline.' : 'That Mac is busy.'); break;
+        if (S.wantReconnect) retryLater(); else endSessionUi(m.code === 'offline' ? `That ${kind()} is offline.` : `That ${kind()} is busy.`); break;
       case 'signal':
         if (S && S.sid === m.sid) handleSignal(m.data); break;
       case 'session-ended':
@@ -117,11 +121,24 @@
   // ---------------------------------------------------------------- session lifecycle
   function overlay(text, spin = true) { $('#overlay').classList.remove('gone'); $('#overlay-text').textContent = text; document.querySelector('.spinner').classList.toggle('hidden', !spin); }
   function startSession(d) {
-    S = { deviceId: d.id, name: d.name, sid: null, pc: null, dc: null, connected: false, userEnded: false, wantReconnect: false, retries: 0, prevBytes: 0, prevT: 0 };
+    S = { deviceId: d.id, name: d.name, kind: kindOf(d), win: d.platform === 'win32', sid: null, pc: null, dc: null, connected: false, userEnded: false, wantReconnect: false, retries: 0, prevBytes: 0, prevT: 0 };
     $('#sess-name').textContent = d.name; $('#sess-res').textContent = '—'; setQuality(0, '—');
     setChip($('#sess-status'), 'Connecting…'); $('#sess-dot').className = 'dot';
-    show('session'); overlay('Contacting your Mac…'); showBar();
+    applyPlatform(S.win);
+    show('session'); overlay(`Contacting your ${kind()}…`); showBar();
     requestSession();
+  }
+  // Mac targets: Ctrl→⌘ remap and ⌘ shortcut buttons. Windows targets: Ctrl stays Ctrl, buttons become Ctrl+C / Alt+Tab.
+  let macCtrlPref = null;
+  function applyPlatform(win) {
+    const ctrl = $('#opt-ctrl');
+    if (win) { if (macCtrlPref === null) macCtrlPref = ctrl.checked; ctrl.checked = false; }
+    else if (macCtrlPref !== null) { ctrl.checked = macCtrlPref; macCtrlPref = null; }
+    ctrl.closest('label').classList.toggle('hidden', win);
+    document.querySelectorAll('[data-key][data-mod="8"]').forEach((b) => {
+      if (!b.dataset.macLabel) b.dataset.macLabel = b.textContent;
+      b.textContent = win ? (b.dataset.key === 'Tab' ? 'Alt+Tab' : 'Ctrl+' + b.dataset.key.slice(-1)) : b.dataset.macLabel;
+    });
   }
   function requestSession() { if (S && !wsSend({ type: 'request', deviceId: S.deviceId }) && !S.wantReconnect) endSessionUi('Not connected to the server.'); }
   function retryLater() {
@@ -129,7 +146,7 @@
     clearTimeout(S.retryTimer);
     S.retryTimer = setTimeout(() => {
       if (!S || S.userEnded) return;
-      if (++S.retries > 40) return endSessionUi('Could not reconnect to your Mac.');
+      if (++S.retries > 40) return endSessionUi(`Could not reconnect to your ${kind()}.`);
       requestSession();
     }, 3000);
   }
@@ -286,9 +303,11 @@
   // phone keyboard + shortcut buttons
   const kb = $('#kb');
   const tap = (c, f = 0) => {
-    if (f & 8) send({ t: 'kd', c: 'MetaLeft', f: 8 });
+    // ⌘ on a Mac; on Windows the same buttons use Ctrl (Alt for the app switcher).
+    const mod = S && S.win ? (c === 'Tab' ? 'AltLeft' : 'ControlLeft') : 'MetaLeft';
+    if (f & 8) send({ t: 'kd', c: mod, f: 8 });
     send({ t: 'kd', c, f }); send({ t: 'ku', c, f });
-    if (f & 8) send({ t: 'ku', c: 'MetaLeft', f: 0 });
+    if (f & 8) send({ t: 'ku', c: mod, f: 0 });
   };
   const resetKb = () => { kb.value = ' '; };
   $('#btn-kb').addEventListener('click', () => { resetKb(); kb.focus(); });
@@ -324,7 +343,7 @@
     e.target.blur();
     if (document.fullscreenElement) return document.exitFullscreen();
     await sess.requestFullscreen().catch(() => {});
-    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {}); // lets Ctrl/Alt/Search shortcuts reach the Mac
+    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {}); // lets Ctrl/Alt/Search shortcuts reach the remote computer
   });
   document.addEventListener('fullscreenchange', () => {
     $('#btn-full').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';

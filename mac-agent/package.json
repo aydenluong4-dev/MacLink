@@ -2,7 +2,7 @@
   "name": "maclink-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "MacLink companion app: shares this Mac's screen and accepts remote input, only with your approval",
+  "description": "MacLink companion app for macOS and Windows: shares this computer's screen and accepts remote input, only with your approval",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",

@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = (ch, cb) => ipcRenderer.on(ch, (_e, ...a) => cb(...a));
 contextBridge.exposeInMainWorld('agent', {
+  platform: process.platform,
   onStart: (cb) => on('start', cb),
   onStop: (cb) => on('stop', cb),
   onSignal: (cb) => on('signal', cb),

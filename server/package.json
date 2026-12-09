@@ -14,7 +14,8 @@
     "hash-password": "node scripts/hash-password.js",
     "start:local": "node --env-file=.env src/index.js",
     "check-login": "node scripts/check-login.js",
-    "setup": "node scripts/setup.js"
+    "setup": "node scripts/setup.js",
+    "test:e2e:windows": "NODE_PATH=test/ws-shim/node_modules:$(npm root -g) node test/e2e.windows-run.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

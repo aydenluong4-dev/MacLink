@@ -1,4 +1,10 @@
 'use strict';
+if (window.agent.platform === 'win32') {
+  document.title = 'Pair this PC';
+  document.getElementById('title').textContent = 'Pair this PC';
+  document.getElementById('name-label').textContent = 'Name for this PC';
+  document.getElementById('name').value = 'My PC';
+}
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('msg');

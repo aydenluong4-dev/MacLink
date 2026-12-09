@@ -126,3 +126,14 @@ test('device list persists across restarts, tokens are stored hashed', () => {
   assert.ok(s2.verifyDevice(p.deviceId, p.token));
   assert.ok(!require('fs').readFileSync(store.file, 'utf8').includes(p.token));
 });
+
+test('agent platform is reported to viewers; unknown platforms are ignored', () => {
+  const { hub, store } = makeHub();
+  const p = pairAgent(hub, store);
+  const v = new Conn(); hub.viewerConnection(v, 'alice');
+  assert.equal(v.last('devices').devices[0].platform, null);
+  p.h.onMessage({ type: 'status', permissions: { screen: true, accessibility: true }, platform: 'win32' });
+  assert.equal(v.last('devices').devices[0].platform, 'win32');
+  p.h.onMessage({ type: 'status', platform: '<script>' });
+  assert.equal(v.last('devices').devices[0].platform, 'win32');
+});
