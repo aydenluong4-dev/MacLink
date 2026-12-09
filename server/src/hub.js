@@ -26,7 +26,7 @@ class Hub {
   devicesView() {
     return this.store.list().map((d) => {
       const a = this.agents.get(d.id);
-      return { id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, online: !!a, busy: !!(a && a.sessionId), permissions: a ? a.permissions : null, platform: a ? a.platform : null };
+      return { id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, online: !!a, busy: !!(a && a.sessionId), permissions: a ? a.permissions : null, platform: a ? a.platform : null, locked: !!(a && a.locked) };
     });
   }
   broadcastDevices() {
@@ -82,6 +82,7 @@ class Hub {
           changed = true;
         }
         if (msg.platform === 'darwin' || msg.platform === 'win32') { agent.platform = msg.platform; changed = true; }
+        if (typeof msg.locked === 'boolean' && msg.locked !== agent.locked) { agent.locked = msg.locked; changed = true; }
         if (changed) this.broadcastDevices();
         break;
       }
@@ -117,7 +118,7 @@ class Hub {
       old.conn.close();
     }
     state.deviceId = deviceId;
-    this.agents.set(deviceId, { conn, permissions: null, platform: null, sessionId: null });
+    this.agents.set(deviceId, { conn, permissions: null, platform: null, sessionId: null, locked: false });
     this.store.touch(deviceId);
     this.log('agent online', deviceId);
     this.broadcastDevices();
@@ -151,7 +152,7 @@ class Hub {
 
   _viewerMsg(conn, user, msg) {
     switch (msg.type) {
-      case 'request': return isStr(msg.deviceId, 64) && this._request(conn, user, msg.deviceId);
+      case 'request': return isStr(msg.deviceId, 64) && this._request(conn, user, msg.deviceId, typeof msg.pw === 'string' ? msg.pw.slice(0, 200) : '');
       case 'signal': {
         const s = this.sessions.get(msg.sid);
         if (s && s.viewer === conn && s.state === 'active' && msg.data && typeof msg.data === 'object') {
@@ -168,7 +169,8 @@ class Hub {
     }
   }
 
-  _request(conn, user, deviceId) {
+  // pw: the PC's own connect password, if it has one. Only relayed to that PC (which checks it); never stored or logged.
+  _request(conn, user, deviceId, pw = '') {
     const a = this.agents.get(deviceId);
     if (!a) return conn.send({ type: 'session-error', code: 'offline' });
     if (a.sessionId) return conn.send({ type: 'session-error', code: 'busy' });
@@ -182,7 +184,7 @@ class Hub {
     if (s.timer.unref) s.timer.unref();
     this.sessions.set(s.id, s);
     a.sessionId = s.id;
-    a.conn.send({ type: 'session-request', sid: s.id, viewer: user, iceServers: this.iceFor(user) });
+    a.conn.send({ type: 'session-request', sid: s.id, viewer: user, iceServers: this.iceFor(user), pw });
     conn.send({ type: 'session-pending', sid: s.id });
     this.broadcastDevices();
   }
