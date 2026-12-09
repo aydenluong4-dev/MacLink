@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-  <title>MacLink · Remote Mac &amp; PC Control</title>
+  <title>PC-Port · Remote PC Control</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <section id="view-login" class="view center hidden">
     <form id="login-form" class="card login" autocomplete="on">
-      <div class="brand"><span class="logo">◐</span> MacLink</div>
+      <div class="brand"><span class="logo">◐</span> PC-Port</div>
       <p class="muted">Control your Mac or PC from this browser.</p>
       <label>Password<input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus></label>
       <div id="login-error" class="error" role="alert"></div>
@@ -19,7 +19,7 @@
 
   <section id="view-dashboard" class="view hidden">
     <header class="topbar">
-      <div class="brand"><span class="logo">◐</span> MacLink</div>
+      <div class="brand"><span class="logo">◐</span> PC-Port</div>
       <div class="spacer"></div>
       <span id="ws-state" class="chip">Connecting…</span>
             <button id="btn-logout" class="btn ghost">Lock</button>
@@ -28,13 +28,13 @@
       <section class="card">
         <h2>Your computers</h2>
         <ul id="device-list" class="devices"></ul>
-        <p id="no-devices" class="muted hidden">Nothing paired yet. Pair your PC from the MacLink app (see the right).</p>
+        <p id="no-devices" class="muted hidden">Nothing paired yet. Pair your PC from the PC-Port app (see the right).</p>
         <p id="dash-error" class="error" role="alert"></p>
       </section>
       <section class="card">
         <h2>Pair a new computer</h2>
-        <p class="muted">No code needed. On the computer, open the MacLink app: tray icon → <b>Pair with website…</b>, then enter:</p>
-        <p class="muted">Address: <b id="pair-addr"></b><br>Password: your MacLink password<br>Name: anything, like “Ayden PC”</p>
+        <p class="muted">No code needed. On the computer, open the PC-Port app: tray icon → <b>Pair with website…</b>, then enter:</p>
+        <p class="muted">Address: <b id="pair-addr"></b><br>Password: your PC-Port password<br>Name: anything, like “Ayden PC”</p>
       </section>
     </main>
   </section>
@@ -69,6 +69,7 @@
       </select>
       <button id="btn-kb" class="btn ghost">Keyboard</button><button class="btn ghost" data-key="Escape" data-mod="0">Esc</button><button class="btn ghost" data-key="Tab" data-mod="0">Tab</button><button class="btn ghost" data-key="KeyC" data-mod="8">⌘C</button><button class="btn ghost" data-key="KeyV" data-mod="8">⌘V</button><button class="btn ghost" data-key="KeyW" data-mod="8">⌘W</button><button class="btn ghost" data-key="KeyT" data-mod="8">⌘T</button><button class="btn ghost" data-key="Tab" data-mod="8">⌘Tab</button>
       <textarea id="kb" class="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+      <button id="btn-sound" class="btn ghost hidden" title="Sound from the computer">Sound: on</button>
       <button id="btn-full" class="btn ghost">Fullscreen</button>
       <button id="btn-disc" class="btn danger">Disconnect</button>
     </div>

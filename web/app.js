@@ -60,7 +60,7 @@
       const info = document.createElement('div'); info.className = 'info';
       const name = document.createElement('div'); name.className = 'name'; name.textContent = d.name;
       const sub = document.createElement('div'); sub.className = 'sub';
-      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the MacLink app on that computer';
+      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the PC-Port app on that computer';
       if (d.online && d.platform !== 'win32' && d.permissions && !(d.permissions.screen && d.permissions.accessibility)) status += ' · needs macOS permissions (Screen Recording / Accessibility)';
       const here = d.id === hereId();
       if (here) status = 'This computer · open it from another device';
@@ -119,7 +119,17 @@
       case 'session-pending':
         if (S) { S.sid = m.sid; clearTimeout(S.retryTimer); overlay(`Waiting for you to approve on your ${kind()}…`); } break;
       case 'session-accepted':
-        if (S && S.sid === m.sid) { clearTimeout(S.retryTimer); startPeer(m.iceServers); } break;
+        if (S && S.sid === m.sid) {
+          clearTimeout(S.retryTimer);
+          const relay = Array.isArray(m.iceServers) && m.iceServers.some((x) => [].concat(x.urls || []).some((u) => /^turns?:/.test(u)));
+          overlay(`Your ${kind()} said yes. Connecting to its screen…`);
+          startPeer(m.iceServers);
+          // If the screen never shows up, the network is blocking the video connection (common on school Wi-Fi).
+          const s = S; clearTimeout(s.netTimer);
+          s.netTimer = setTimeout(() => { if (S === s && !s.connected) overlay(relay
+            ? `Your ${kind()} said yes, but this network is blocking the video even through the relay. Try a phone hotspot or another Wi-Fi. Still trying…`
+            : `Your ${kind()} said yes, but this network is blocking the video connection (common on school Wi-Fi). A TURN relay fixes this. Still trying…`); }, 15000);
+        } break;
       case 'session-denied':
         if (S && m.reason === 'bad-password') { const d = S.device; endSessionUi(''); askPassword(d, 'Wrong password. Try again.'); break; }
         if (S && m.reason === 'pw-locked') { endSessionUi('Too many wrong passwords. Wait 5 minutes and try again.'); break; }
@@ -191,10 +201,10 @@
   }
   function closePeer() {
     if (!S) return;
-    clearInterval(S.statsTimer); clearTimeout(S.discTimer);
+    clearInterval(S.statsTimer); clearTimeout(S.discTimer); clearTimeout(S.netTimer);
     if (S.dc) { try { S.dc.close(); } catch { /* ignore */ } }
     if (S.pc) { try { S.pc.close(); } catch { /* ignore */ } }
-    S.pc = S.dc = null; S.connected = false; video.srcObject = null;
+    S.pc = S.dc = null; S.connected = false; video.srcObject = null; video.muted = true; $('#btn-sound').classList.add('hidden');
   }
   function endSessionUi(message) {
     if (S) { S.userEnded = true; clearTimeout(S.retryTimer); if (S.sid) wsSend({ type: 'end', sid: S.sid }); closePeer(); }
@@ -209,7 +219,7 @@
     closePeer();
     const pc = new RTCPeerConnection({ iceServers });
     s.pc = pc; s.chain = Promise.resolve(); s.wantReconnect = false; s.retries = 0;
-    pc.ontrack = (e) => { video.srcObject = e.streams[0]; video.play().catch(() => {}); };
+    pc.ontrack = (e) => { video.srcObject = e.streams[0]; if (e.track.kind === 'audio') setSound(soundWanted()); else video.play().catch(() => {}); };
     pc.ondatachannel = (e) => {
       s.dc = e.channel;
       e.channel.onopen = () => { s.connected = true; overlay(''); $('#overlay').classList.add('gone'); setChip($('#sess-status'), 'Connected', 'ok'); $('#sess-dot').className = 'dot on'; sendQuality(); startStats(); };
@@ -371,6 +381,22 @@
   function showBar() { bar.classList.remove('hide'); clearTimeout(barTimer); barTimer = setTimeout(() => { if (active()) bar.classList.add('hide'); }, 3000); }
   function showBarIfTop(e) { if (e.clientY < 12 || onBar(e)) showBar(); }
   $('#hotzone').addEventListener('mouseenter', showBar);
+  // Sound (Windows PCs send what they're playing). The browser may block sound until you click once; the button fixes that.
+  const SOUND_KEY = 'maclink-sound';
+  const soundWanted = () => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } };
+  function setSound(on) {
+    const b = $('#btn-sound');
+    b.classList.remove('hidden');
+    video.muted = !on;
+    b.textContent = on ? 'Sound: on' : 'Sound: off';
+    video.play().catch(() => { video.muted = true; b.textContent = 'Sound: off (click)'; video.play().catch(() => {}); });
+  }
+  $('#btn-sound').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    const on = video.muted;
+    try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* storage off */ }
+    setSound(on);
+  });
   $('#btn-full').addEventListener('click', async (e) => {
     e.target.blur();
     if (document.fullscreenElement) return document.exitFullscreen();
