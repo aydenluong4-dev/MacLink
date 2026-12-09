@@ -39,6 +39,16 @@
     </main>
   </section>
 
+  <div id="pw-modal" class="modal hidden">
+    <form id="pw-form" class="card login" autocomplete="off">
+      <div class="brand">Password for <span id="pw-name"></span></div>
+      <p class="muted">This computer has a connect password.</p>
+      <label>Password<input id="pw-input" type="password" autocomplete="off" required></label>
+      <div id="pw-error" class="error" role="alert"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="pw-cancel" class="btn ghost">Cancel</button><button class="btn primary" type="submit">Connect</button></div>
+    </form>
+  </div>
+
   <section id="view-session" class="view hidden">
     <div id="stage" class="stage">
       <video id="screen" autoplay playsinline muted></video>

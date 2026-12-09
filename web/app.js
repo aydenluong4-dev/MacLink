@@ -45,6 +45,12 @@
 
   function setChip(el, text, cls) { el.textContent = text; el.className = 'chip' + (cls ? ' ' + cls : ''); }
 
+  // "This is this computer": remembered in this browser only. The computer you are sitting at can't be
+  // opened from itself (that just shows a mirror of a mirror); other browsers are not affected.
+  const HERE_KEY = 'maclink-this-computer';
+  const hereId = () => { try { return localStorage.getItem(HERE_KEY) || ''; } catch { return ''; } };
+  const setHere = (id) => { try { if (id) localStorage.setItem(HERE_KEY, id); else localStorage.removeItem(HERE_KEY); } catch { /* storage off */ } };
+
   function renderDevices() {
     const ul = $('#device-list'); ul.textContent = '';
     $('#no-devices').classList.toggle('hidden', devices.length > 0);
@@ -56,16 +62,23 @@
       const sub = document.createElement('div'); sub.className = 'sub';
       let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the MacLink app on that computer';
       if (d.online && d.platform !== 'win32' && d.permissions && !(d.permissions.screen && d.permissions.accessibility)) status += ' · needs macOS permissions (Screen Recording / Accessibility)';
+      const here = d.id === hereId();
+      if (here) status = 'This computer · open it from another device';
+      else if (d.locked) status += ' · password protected';
       sub.textContent = status;
       info.append(name, sub);
-      const connect = document.createElement('button'); connect.className = 'btn primary'; connect.textContent = d.online ? 'Connect to ' + kindOf(d) : 'Connect';
-      connect.disabled = !d.online || d.busy; connect.addEventListener('click', () => startSession(d));
+      const connect = document.createElement('button'); connect.className = 'btn primary'; connect.textContent = here ? 'This ' + kindOf(d) : d.online ? 'Connect to ' + kindOf(d) : 'Connect';
+      connect.disabled = here || !d.online || d.busy; connect.addEventListener('click', () => { if (d.id !== hereId()) connectTo(d); });
+      const mark = document.createElement('button'); mark.className = 'btn ghost';
+      mark.textContent = here ? 'Not this computer' : 'This is this computer';
+      mark.title = here ? 'Allow connecting to it from this browser again' : 'Use this on the computer itself, so you can\'t open it from itself';
+      mark.addEventListener('click', () => { setHere(here ? '' : d.id); renderDevices(); });
       const remove = document.createElement('button'); remove.className = 'btn ghost'; remove.textContent = 'Remove';
       remove.addEventListener('click', async () => {
         if (!confirm(`Remove "${d.name}"? It will need to be paired again.`)) return;
         try { await api('DELETE', '/api/devices/' + d.id); } catch (e) { $('#dash-error').textContent = e.message; }
       });
-      li.append(dot, info, connect, remove); ul.append(li);
+      li.append(dot, info, connect, mark, remove); ul.append(li);
     }
   }
 
@@ -108,6 +121,8 @@
       case 'session-accepted':
         if (S && S.sid === m.sid) { clearTimeout(S.retryTimer); startPeer(m.iceServers); } break;
       case 'session-denied':
+        if (S && m.reason === 'bad-password') { const d = S.device; endSessionUi(''); askPassword(d, 'Wrong password. Try again.'); break; }
+        if (S && m.reason === 'pw-locked') { endSessionUi('Too many wrong passwords. Wait 5 minutes and try again.'); break; }
         if (S) endSessionUi(({ denied: `The request was denied on the ${kind()}.`, timeout: `Nobody approved the request on the ${kind()} in time.`, permissions: 'The Mac app is missing macOS permissions (Screen Recording / Accessibility).', busy: `The ${kind()} is already in a session.` })[m.reason] || 'Connection was refused.'); break;
       case 'session-error':
         if (!S) break;
@@ -121,8 +136,24 @@
 
   // ---------------------------------------------------------------- session lifecycle
   function overlay(text, spin = true) { $('#overlay').classList.remove('gone'); $('#overlay-text').textContent = text; document.querySelector('.spinner').classList.toggle('hidden', !spin); }
-  function startSession(d) {
-    S = { deviceId: d.id, name: d.name, kind: kindOf(d), win: d.platform === 'win32', sid: null, pc: null, dc: null, connected: false, userEnded: false, wantReconnect: false, retries: 0, prevBytes: 0, prevT: 0 };
+  // Computers with a connect password: ask for it first. The PC itself checks it.
+  let pwFor = null;
+  function askPassword(d, error) {
+    pwFor = d;
+    $('#pw-name').textContent = d.name; $('#pw-error').textContent = error || ''; $('#pw-input').value = '';
+    $('#pw-modal').classList.remove('hidden'); setTimeout(() => $('#pw-input').focus(), 30);
+  }
+  function closePassword() { $('#pw-modal').classList.add('hidden'); pwFor = null; }
+  $('#pw-cancel').addEventListener('click', closePassword);
+  $('#pw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = pwFor, pw = $('#pw-input').value; closePassword();
+    if (d) startSession(d, pw);
+  });
+  function connectTo(d) { if (d.locked) askPassword(d); else startSession(d, ''); }
+
+  function startSession(d, pw = '') {
+    S = { device: d, pw, deviceId: d.id, name: d.name, kind: kindOf(d), win: d.platform === 'win32', sid: null, pc: null, dc: null, connected: false, userEnded: false, wantReconnect: false, retries: 0, prevBytes: 0, prevT: 0 };
     $('#sess-name').textContent = d.name; $('#sess-res').textContent = '—'; setQuality(0, '—');
     setChip($('#sess-status'), 'Connecting…'); $('#sess-dot').className = 'dot';
     applyPlatform(S.win);
@@ -141,7 +172,7 @@
       b.textContent = win ? (b.dataset.key === 'Tab' ? 'Alt+Tab' : 'Ctrl+' + b.dataset.key.slice(-1)) : b.dataset.macLabel;
     });
   }
-  function requestSession() { if (S && !wsSend({ type: 'request', deviceId: S.deviceId }) && !S.wantReconnect) endSessionUi('Not connected to the server.'); }
+  function requestSession() { if (S && !wsSend({ type: 'request', deviceId: S.deviceId, pw: S.pw || '' }) && !S.wantReconnect) endSessionUi('Not connected to the server.'); }
   function retryLater() {
     if (!S) return;
     clearTimeout(S.retryTimer);
