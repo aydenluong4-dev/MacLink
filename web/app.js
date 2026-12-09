@@ -36,7 +36,6 @@
   async function boot() {
     try { me = (await api('GET', '/api/me')).user; } catch { return show('login'); }
     show('dashboard');
-    loadForeverCode();
     connectWs();
   }
 
@@ -71,14 +70,6 @@
   }
 
   $('#pair-addr').textContent = window.MACLINK_ADDRESS || location.origin;
-  async function loadForeverCode() {
-    try { $('#forever-code').textContent = (await api('GET', '/api/forever-code')).code; } catch { /* not signed in yet */ }
-  }
-  $('#btn-copy-code').addEventListener('click', async (e) => {
-    const code = $('#forever-code').textContent, b = e.currentTarget;
-    try { await navigator.clipboard.writeText(code); b.textContent = 'Copied!'; } catch { b.textContent = 'Select the code to copy'; }
-    setTimeout(() => { b.textContent = 'Copy code'; }, 1500);
-  });
   if ($('#btn-pair')) $('#btn-pair').addEventListener('click', async () => {
     try {
       const { code, expiresAt } = await api('POST', '/api/pairing-code');

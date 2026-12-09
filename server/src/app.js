@@ -121,7 +121,6 @@ function createApp({ config, store, hub }) {
     if (m === 'GET' && url.pathname === '/api/ice') return json(res, 200, { iceServers: iceServersFor(config, user) });
     if (m === 'GET' && url.pathname === '/api/devices') return json(res, 200, { devices: hub.devicesView() });
     if (m === 'POST' && url.pathname === '/api/pairing-code') return json(res, 200, store.createPairingCode());
-    if (m === 'GET' && url.pathname === '/api/forever-code') return json(res, 200, { code: store.foreverCode() });
     const del = url.pathname.match(/^\/api\/devices\/([a-f0-9]{16})$/);
     if (m === 'DELETE' && del) return json(res, 200, { ok: hub.revokeDevice(del[1]) });
     return json(res, 404, { error: 'not found' });

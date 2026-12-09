@@ -48,7 +48,7 @@ class Hub {
       if (msg.type === 'pair') {
         if (!this.failedPair.allowed(conn.ip)) { conn.send({ type: 'error', code: 'rate-limited' }); return conn.close(); }
         const secret = typeof msg.code === 'string' ? msg.code.slice(0, 200) : '';
-        if (!this.store.isForeverCode(secret) && !this.store.consumeCode(secret) && !this.checkPassword(secret)) {
+        if (!this.store.consumeCode(secret) && !this.checkPassword(secret)) {
           this.failedPair.record(conn.ip);
           conn.send({ type: 'error', code: 'bad-code' });
           return conn.close();
