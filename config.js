@@ -33,6 +33,12 @@ function load(env = process.env) {
     webDir: env.WEB_DIR || path.join(__dirname, '..', '..', 'web'),
     stunUrls: (env.STUN_URLS || 'stun:stun.l.google.com:19302').split(',').map((s) => s.trim()).filter(Boolean),
     cloudflareTurn: { keyId: cleanEnv(env.CLOUDFLARE_TURN_KEY_ID || ''), token: cleanEnv(env.CLOUDFLARE_TURN_KEY_TOKEN || '') },
+    turn2: {          // a second relay, e.g. Metered's free Open Relay on ports 80/443 (TURN2_URL + TURN2_SECRET)
+      url: env.TURN2_URL || '',
+      secret: cleanEnv(env.TURN2_SECRET || ''),
+      username: cleanEnv(env.TURN2_USERNAME || ''),
+      credential: cleanEnv(env.TURN2_CREDENTIAL || ''),
+    },
     turn: {
       url: env.TURN_URL || '',
       secret: env.TURN_SECRET || '',
@@ -80,9 +86,9 @@ function startCloudflareTurn(config, log = console) {
 // STUN always; then Cloudflare TURN if set up; then TURN_URL if configured (TURN_SECRET => short-lived coturn credentials).
 function iceServersFor(config, user) {
   const servers = [{ urls: config.stunUrls }, ...cfServers];
-  const t = config.turn;
-  if (t.url) {
-    const urls = t.url.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const t of [config.turn, config.turn2]) {
+    if (!t || !t.url) continue;
+    const urls = t.url.split(',').map((x) => cleanEnv(x)).filter(Boolean);
     if (t.secret) {
       const username = `${Math.floor(Date.now() / 1000) + 6 * 3600}:${user}`;
       const credential = crypto.createHmac('sha1', t.secret).update(username).digest('base64');
