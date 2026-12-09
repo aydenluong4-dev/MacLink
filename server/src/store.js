@@ -65,4 +65,20 @@ class Store {
     id = String(id);
     if (typeof token !== 'string' || token.length > 1024 || this.revoked.has(id)) return false;
     const d = this.devices.get(id);
-    if (d && d.tokenHash &&
+    if (d && d.tokenHash && crypto.timingSafeEqual(Buffer.from(sha(token)), Buffer.from(d.tokenHash))) return true;
+    // Signed pass: still valid after a restart even though the devices file is gone.
+    const [body, sig] = token.split('.');
+    if (!body || !sig) return false;
+    const want = Buffer.from(this._sign(body)), got = Buffer.from(sig);
+    if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return false;
+    let p; try { p = JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return false; }
+    if (!p || p.v !== 1 || p.id !== id) return false;
+    if (!d) { this.devices.set(id, { id, name: cleanName(p.n), tokenHash: sha(token), createdAt: p.t || Date.now(), lastSeen: null }); this._save(); }
+    return true;
+  }
+  touch(id) { const d = this.devices.get(id); if (d) { d.lastSeen = Date.now(); this._save(); } }
+  remove(id) { const had = this.devices.delete(id); this.revoked.add(String(id)); this._save(); return had; }
+  list() { return [...this.devices.values()].map(({ tokenHash, ...rest }) => rest); }
+}
+
+module.exports = { Store };
