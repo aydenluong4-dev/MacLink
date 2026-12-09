@@ -8,7 +8,7 @@ const { Hub } = require('./hub');
 const { createApp } = require('./app');
 
 const config = load();
-const store = new Store(config.dataDir);
+const store = new Store(config.dataDir, config.secret);
 const hub = new Hub({ store, iceFor: (user) => iceServersFor(config, user), log: (...a) => console.log('[hub]', ...a) });
 const app = createApp({ config, store, hub });
 const server = http.createServer(app.handler);
