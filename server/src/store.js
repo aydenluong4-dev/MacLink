@@ -12,20 +12,30 @@ function cleanName(n) {
   return s || 'My Mac';
 }
 
+// Pairing passes are signed with SESSION_SECRET, so a paired computer is still recognised after the
+// server restarts or Render wipes its files (free plan). Keep SESSION_SECRET the same to stay paired;
+// changing it unpairs every computer.
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
 class Store {
-  constructor(dir) {
+  constructor(dir, secret) {
+    this.secret = secret || crypto.randomBytes(32).toString('hex');
+    this.revoked = new Set();
     fs.mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, 'devices.json');
     this.devices = new Map();
     this.code = null; // only one active pairing code at a time
     try {
-      for (const d of JSON.parse(fs.readFileSync(this.file, 'utf8'))) this.devices.set(d.id, d);
+      for (const d of JSON.parse(fs.readFileSync(this.file, 'utf8'))) {
+        if (d && d.revoked) this.revoked.add(d.id); else if (d && d.id) this.devices.set(d.id, d);
+      }
     } catch { /* first run */ }
   }
   _save() {
     const tmp = `${this.file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify([...this.devices.values()], null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
+    const rows = [...this.devices.values(), ...[...this.revoked].map((id) => ({ id, revoked: true }))];
+    try { fs.writeFileSync(tmp, JSON.stringify(rows, null, 2), { mode: 0o600 }); fs.renameSync(tmp, this.file); }
+    catch (e) { console.warn('[store] could not save devices file:', e.message); }
   }
   createPairingCode(ttlMs = 10 * 60 * 1000) {
     let raw = '';
@@ -41,21 +51,18 @@ class Store {
     if (ok) this.code = null;
     return ok;
   }
+  _sign(body) { return crypto.createHmac('sha256', this.secret).update('maclink-device.' + body).digest('base64url'); }
   addDevice(name) {
-    const token = crypto.randomBytes(32).toString('base64url');
-    const device = { id: crypto.randomBytes(8).toString('hex'), name: cleanName(name), tokenHash: sha(token), createdAt: Date.now(), lastSeen: null };
+    const id = crypto.randomBytes(8).toString('hex'), createdAt = Date.now(), n = cleanName(name);
+    const body = b64({ v: 1, id, n, t: createdAt, r: crypto.randomBytes(8).toString('hex') });
+    const token = body + '.' + this._sign(body);
+    const device = { id, name: n, tokenHash: sha(token), createdAt, lastSeen: null };
     this.devices.set(device.id, device);
     this._save();
     return { device, token };
   }
   verifyDevice(id, token) {
-    const d = this.devices.get(String(id));
-    if (!d || typeof token !== 'string') return false;
-    return crypto.timingSafeEqual(Buffer.from(sha(token)), Buffer.from(d.tokenHash));
-  }
-  touch(id) { const d = this.devices.get(id); if (d) { d.lastSeen = Date.now(); this._save(); } }
-  remove(id) { const had = this.devices.delete(id); if (had) this._save(); return had; }
-  list() { return [...this.devices.values()].map(({ tokenHash, ...rest }) => rest); }
-}
-
-module.exports = { Store };
+    id = String(id);
+    if (typeof token !== 'string' || token.length > 1024 || this.revoked.has(id)) return false;
+    const d = this.devices.get(id);
+    if (d && d.tokenHash &&
