@@ -2,12 +2,13 @@
 require('./env')();
 const http = require('http');
 const { WebSocketServer } = require('ws');
-const { load, iceServersFor } = require('./config');
+const { load, iceServersFor, startCloudflareTurn } = require('./config');
 const { Store } = require('./store');
 const { Hub } = require('./hub');
 const { createApp } = require('./app');
 
 const config = load();
+startCloudflareTurn(config); // only if CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_KEY_TOKEN are set
 const store = new Store(config.dataDir, config.secret);
 // A computer can pair with your MacLink password (the same one you sign in with), so no pairing code is needed.
 const { verifyPassword, safeEqual } = require('./auth');
